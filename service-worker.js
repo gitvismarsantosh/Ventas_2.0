@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ventas-qr-v20100';
+const CACHE_NAME = 'ventas-qr-v20204';
 
 // Imprescindibles: si alguno falla, la instalación falla y se conserva la versión anterior
 const CORE = ['./', './index.html', './manifest.json'];
@@ -6,7 +6,6 @@ const CORE = ['./', './index.html', './manifest.json'];
 const OPCIONALES = [
   './Icons/icon-192.png',
   './Icons/icon-512.png',
-  'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js'
 ];
 
 // Copia sin la marca "redirected": el navegador rechaza servir desde caché una navegación con esa marca

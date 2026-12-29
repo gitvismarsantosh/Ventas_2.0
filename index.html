@@ -3,11 +3,11 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Ventas QR v. 1.0.0</title>
+<title>Ventas QR · Ver. 2.02.03</title>
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#59A9F5">
 <link rel="icon" href="Icons/icon-192.png">
-<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js" defer onerror="window.jsQRfalloRed=true"></script>
+
 <script>
 window.addEventListener('error', function(e){
   var m = 'Error detectado: '+e.message+' (en '+(e.filename||'?')+' línea '+e.lineno+')';
@@ -208,7 +208,7 @@ window.addEventListener('error', function(e){
   .hallazgo-item:last-child{border-bottom:none;}
   .hallazgo-categoria{font-weight:700; font-size:11px; letter-spacing:.5px;}
   .hallazgo-texto{font-size:13px; color:var(--text-dark); margin-top:2px;}
-  .dlg-overlay{position:fixed; inset:0; background:rgba(10,42,77,.35); display:flex; align-items:center; justify-content:center; z-index:100; padding:20px;}
+  .dlg-overlay{position:fixed; inset:0; background:rgba(10,42,77,.35); display:flex; align-items:center; justify-content:center; z-index:100000; padding:20px;}
   .dlg{background:#E3F1FE; color:#0A2A4D; border:3px solid #0A2A4D; border-radius:16px; width:100%; max-width:340px; padding:16px 18px;}
   .dlg-titulo{font-size:15px; font-weight:700; margin:0 0 8px 0;}
   .dlg-msg{font-size:14px; line-height:1.4; white-space:pre-line; margin-bottom:14px;}
@@ -1089,7 +1089,7 @@ button.btn-crear-usuario:active{filter:brightness(.92);}
 .nu-fila span{color:#718398;font-size:12px;margin-left:auto;}
 .nu-fila{align-items:center;}
 #avisoCajaCerrada{display:none;}
-#tab2.caja-cerrada > *{display:none !important;}
+#tab2.caja-cerrada > :not(#avisoCajaCerrada){display:none !important;}
 #tab2.caja-cerrada > #avisoCajaCerrada{display:block !important;grid-column:1 / -1;grid-row:1;align-self:start;text-align:center;font-size:15px;line-height:1.6;padding:28px 20px;}
 #avisoCajaCerrada b{color:#C83D4B;}
 .cat-acciones{display:flex;align-items:center;gap:10px;margin-bottom:12px;}
@@ -1230,6 +1230,15 @@ button.btn-exp svg{flex:0 0 auto;display:block;}
 </style>
 </head>
 <body>
+<div id="vqCargaInicio" role="status" aria-live="polite">
+  <div class="vq-carga-panel">
+    <div class="vq-carga-titulo">Iniciando Ventas QR</div>
+    <div class="vq-carga-paso" id="vqCargaPaso">Preparando la aplicación…</div>
+    <div class="vq-carga-track"><div class="vq-carga-fill" id="vqCargaFill"></div></div>
+    <div class="vq-carga-pct" id="vqCargaPct">0 %</div>
+    <div class="vq-carga-error" id="vqCargaError"></div>
+  </div>
+</div>
 
 <header>
   <h1 id="headerNegocio"></h1>
@@ -1629,7 +1638,7 @@ button.btn-exp svg{flex:0 0 auto;display:block;}
       <h2>Control de deudas</h2>
       <p style="font-size:12px;color:#718398;margin-top:-5px">Ventas a crédito agrupadas por deudor, liquidaciones realizadas y saldo pendiente.</p>
       <div id="resumenDeudas"></div>
-      <div class="field" style="margin:10px 0"><label for="filtroDeudorActivo">Filtrar por deudor con deuda activa</label><select id="filtroDeudorActivo"><option value="">Todos los deudores</option></select></div>
+      <div class="deuda-filtros"><div class="field"><label for="filtroDeudorActivo">Filtrar por deudor con deuda activa</label><select id="filtroDeudorActivo"><option value="">Todos los deudores</option></select></div><div class="field"><label for="filtroLiquidacionesHoy">Liquidaciones</label><select id="filtroLiquidacionesHoy"><option value="todas">Todas las liquidaciones</option><option value="hoy">Solo las realizadas hoy</option></select></div></div>
       <div id="listaDeudas"><div class="empty-state">No hay ventas a crédito registradas.</div></div>
     </div>
   </section>
@@ -4313,10 +4322,18 @@ async function calcularDeudas(){
 }
 async function renderDeudas(){
   const todosDatos=await calcularDeudas(); const filtro=document.getElementById('filtroDeudorActivo'); if(filtro){const valor=filtro.value;filtro.innerHTML='<option value="">Todos los deudores</option>'+todosDatos.filter(d=>d.saldo>0).map(d=>`<option value="${d.id}">${escapeHtml(d.nombre)}</option>`).join('');filtro.value=valor;}
-  const datos=todosDatos.filter(d=>d.saldo>0 || d.ventas.length || d.pagos.length).filter(d=>!filtro||!filtro.value||String(d.id)===filtro.value);const total=r2(datos.reduce((s,d)=>s+(Number(d.total)||0),0)),abonado=r2(datos.reduce((s,d)=>s+(Number(d.abonado)||0),0)),saldo=r2(datos.reduce((s,d)=>s+(Number(d.saldo)||0),0));
+  const filtroLiq=document.getElementById('filtroLiquidacionesHoy');
+  const soloHoy=!!filtroLiq&&filtroLiq.value==='hoy';
+  const fechaLiquidacion=p=>p.fecha||(p.momento?todayStr(new Date(p.momento)):'');
+  const datos=todosDatos
+    .filter(d=>d.saldo>0 || d.ventas.length || d.pagos.length)
+    .filter(d=>!filtro||!filtro.value||String(d.id)===filtro.value)
+    .map(d=>{const pagos=soloHoy?d.pagos.filter(p=>fechaLiquidacion(p)===todayStr()):d.pagos;return {...d,pagos,abonado:soloHoy?r2(pagos.reduce((a,p)=>a+(Number(p.importe)||0),0)):d.abonado};})
+    .filter(d=>!soloHoy||d.pagos.length>0);
+  const total=r2(datos.reduce((s,d)=>s+(Number(d.total)||0),0)),abonado=r2(datos.reduce((s,d)=>s+(Number(d.abonado)||0),0)),saldo=r2(datos.reduce((s,d)=>s+(Number(d.saldo)||0),0));
   document.getElementById('resumenDeudas').innerHTML=`<div class="caja-resumen"><div class="caja-kpi"><small>Ventas a crédito</small><b>${money(total)}</b></div><div class="caja-kpi"><small>Liquidaciones efectivas</small><b>${money(abonado)}</b></div><div class="caja-kpi"><small>Saldo pendiente</small><b>${money(saldo)}</b></div></div>`;
   const cont=document.getElementById('listaDeudas');
-  cont.innerHTML=datos.length?datos.map(d=>`<article class="deuda-ficha"><div class="deuda-cab"><div><div class="deuda-nombre">${escapeHtml(d.nombre)}</div><div class="deuda-meta">Identidad: ${escapeHtml(d.identidad||'—')} · Teléfono: ${escapeHtml(d.telefono||'—')}</div><div class="deuda-meta">Dirección: ${escapeHtml(d.direccion||'—')}</div></div><div style="text-align:right"><b style="color:${d.saldo>0?'#C83D4B':'#25845B'}">${money(d.saldo)}</b><div class="deuda-meta">Pendiente</div></div></div><div style="margin-top:9px;font-size:12px;font-weight:700;color:#526A80">Ventas a crédito</div>${d.ventas.sort((a,b)=>(b.horaCierre||0)-(a.horaCierre||0)).map(r=>`<div class="deuda-linea"><div style="min-width:0">${escapeHtml(r.fecha)} · Venta #${r.numeroConsecutivo}<br><small>${new Date(r.horaCierre||r.horaInicio||Date.now()).toLocaleTimeString('es',{hour:'2-digit',minute:'2-digit'})} · Usuario: ${escapeHtml(r.usuario||'No identificado')}</small><details style="margin-top:4px"><summary>${(r.productos||[]).length} producto(s) · Ver detalle</summary>${(r.productos||[]).map(p=>`<div class="deuda-linea"><span>${escapeHtml(p.codigo)} · ${escapeHtml(p.nombre)}<br><small>${p.cantidad} ${escapeHtml(p.unidadMedida||'')} × ${money(p.precio)}</small></span><b>${money(p.subtotal)}</b></div>`).join('')}</details></div><b>${money(r.totalReporte)}</b></div>`).join('')}<div class="deuda-linea"><span>Total vendido: ${money(d.total)} · Abonado: ${money(d.abonado)}</span><b>Saldo: ${money(d.saldo)}</b></div><div class="deuda-pagos"><div class="deuda-pagos-titulo">Pagos realizados</div>${d.pagos.length?d.pagos.slice().sort((a,b)=>(b.momento||0)-(a.momento||0)).map(p=>`<div class="deuda-pago"><span>${escapeHtml(p.fecha||new Date(p.momento||Date.now()).toLocaleDateString('es'))}</span><b>${money(p.importe)}</b></div>`).join(''):'<div class="deuda-meta">Sin pagos registrados.</div>'}</div>${d.saldo>0?`<button class="primary" data-abonar="${d.id}" style="margin-top:9px">Liquidar deuda</button>`:''}</article>`).join(''):'<div class="empty-state">No hay ventas a crédito registradas.</div>';
+  cont.innerHTML=datos.length?datos.map(d=>`<article class="deuda-ficha"><details class="deuda-acordeon"><summary><div class="deuda-cab"><div><div class="deuda-nombre">${escapeHtml(d.nombre)}</div><div class="deuda-meta">Identidad: ${escapeHtml(d.identidad||'—')} · Teléfono: ${escapeHtml(d.telefono||'—')}</div><div class="deuda-meta">Dirección: ${escapeHtml(d.direccion||'—')}</div></div><div style="text-align:right"><b style="color:${d.saldo>0?'#C83D4B':'#25845B'}">${money(d.saldo)}</b><div class="deuda-meta">Pendiente</div><small class="deuda-expandir">Ver / contraer reporte</small></div></div></summary><div class="deuda-contenido"><div style="margin-top:9px;font-size:12px;font-weight:700;color:#526A80">Ventas a crédito</div>${d.ventas.sort((a,b)=>(b.horaCierre||0)-(a.horaCierre||0)).map(r=>`<div class="deuda-linea"><div style="min-width:0">${escapeHtml(r.fecha)} · Venta #${r.numeroConsecutivo}<br><small>${new Date(r.horaCierre||r.horaInicio||Date.now()).toLocaleTimeString('es',{hour:'2-digit',minute:'2-digit'})} · Usuario: ${escapeHtml(r.usuario||'No identificado')}</small><details style="margin-top:4px"><summary>${(r.productos||[]).length} producto(s) · Ver detalle</summary>${(r.productos||[]).map(p=>`<div class="deuda-linea"><span>${escapeHtml(p.codigo)} · ${escapeHtml(p.nombre)}<br><small>${p.cantidad} ${escapeHtml(p.unidadMedida||'')} × ${money(p.precio)}</small></span><b>${money(p.subtotal)}</b></div>`).join('')}</details></div><b>${money(r.totalReporte)}</b></div>`).join('')}<div class="deuda-linea"><span>Total vendido: ${money(d.total)} · Abonado: ${money(d.abonado)}</span><b>Saldo: ${money(d.saldo)}</b></div><div class="deuda-pagos"><div class="deuda-pagos-titulo">Pagos realizados</div>${d.pagos.length?d.pagos.slice().sort((a,b)=>(b.momento||0)-(a.momento||0)).map(p=>`<div class="deuda-pago"><span>${escapeHtml(p.fecha||new Date(p.momento||Date.now()).toLocaleDateString('es'))}</span><b>${money(p.importe)}</b></div>`).join(''):'<div class="deuda-meta">Sin pagos registrados.</div>'}</div>${d.saldo>0?`<button class="primary" data-abonar="${d.id}" style="margin-top:9px">Liquidar deuda</button>`:''}</div></details></article>`).join(''):(soloHoy?'<div class="empty-state">No hay liquidaciones registradas durante el día de hoy para los filtros seleccionados.</div>':'<div class="empty-state">No hay ventas a crédito registradas.</div>');
 }
 async function registrarAbono(deudorId){
   const d=await idbGet('deudores',deudorId);if(!d)return;
@@ -4326,6 +4343,7 @@ async function registrarAbono(deudorId){
 }
 document.getElementById('listaDeudas').addEventListener('click',e=>{const b=e.target.closest('[data-abonar]');if(b)registrarAbono(Number(b.dataset.abonar));});
 document.getElementById('filtroDeudorActivo')?.addEventListener('change',()=>renderDeudas());
+document.getElementById('filtroLiquidacionesHoy')?.addEventListener('change',()=>renderDeudas());
 async function registrarMovimientoManual(tipo){
   const ov=modalFormulario(tipo==='ingreso'?'Registrar ingreso':'Registrar egreso',`<div class="field"><label>Concepto</label><input id="cmConcepto" type="text" placeholder="Descripción de la operación"></div><div class="field"><label>Importe</label><input id="cmImporte" type="number" min="0.01" step="0.01"></div><div class="field"><label>Medio</label><select id="cmMetodo"><option value="efectivo">Efectivo</option><option value="transferencia">Transferencia / digital</option></select></div><div class="row"><button class="secondary" id="cmCancelar">Cancelar</button><button class="primary" id="cmGuardar">Guardar</button></div>`);
   const q=id=>ov.querySelector(id), esCompra=()=>tipo==='egreso'&&q('#cmClase').value==='divisa';
@@ -4354,6 +4372,8 @@ async function guardarEstadoCaja(e){ await idbPut('config',{clave:'cajaEstado',v
 const horaCorta=ms=>new Date(ms).toLocaleTimeString('es',{hour:'2-digit',minute:'2-digit'});
 let cajaPendienteFondo=false;
 async function abrirCajaDia(fondo){
+  const pendiente=await idbGet('config','cajaPendienteCierre');
+  if(pendiente?.valor){toast('Debe cerrar y cuadrar la caja del día anterior antes de abrir la nueva jornada.','warning');await resolverCajaPendienteCierre({forzar:true});return;}
   const est=await obtenerEstadoCaja(); if(est.abierta) return;
   const yaInicial=!!est.horaApertura, usuario=await obtenerSesionUsuario(), ahora=Date.now();
   if(!yaInicial&&fondo>0) await idbAdd('cajaMovimientos',{tipo:'ingreso',origen:'apertura',categoria:'apertura_caja',metodo:'efectivo',importe:fondo,concepto:'Apertura de caja (efectivo inicial)',fecha:todayStr(),momento:ahora,usuario});
@@ -4422,6 +4442,23 @@ async function abrirDesgloseEfectivo(){
 document.getElementById('btnDesglose').onclick=abrirDesgloseEfectivo;
 async function renderCaja(){
   const est=await obtenerEstadoCaja(), hoyC=todayStr();
+  // Mantener sincronizada la pestaña Ventas con el estado real de la caja.
+  // Si está cerrada, solo se muestra el aviso de apertura.
+  const tabVentas=document.getElementById('tab2');
+  if(tabVentas) tabVentas.classList.toggle('caja-cerrada',!est.abierta);
+  const tabCaja=document.getElementById('tab7');
+  if(tabCaja)tabCaja.classList.toggle('caja-cerrada',!est.abierta);
+  if(!est.abierta){
+    document.getElementById('cajaEstadoApertura').textContent='Caja cerrada.';
+    document.getElementById('cajaEstadoCierre').textContent='';
+    document.getElementById('resumenCaja').innerHTML='';
+    document.getElementById('cardControlCaja').style.display='none';
+    document.getElementById('cajaSwitch').checked=false;
+    document.getElementById('cajaSwitchTxt').textContent='Cerrada';
+    document.getElementById('campoFondoInicial').style.display=cajaPendienteFondo?'':'none';
+    return;
+  }
+  document.getElementById('cardControlCaja').style.display='';
   const movs=(await idbGetAll('cajaMovimientos')).filter(m=>m.fecha===hoyC && m.categoria!=='cobro_deuda').sort((a,b)=>(b.momento||0)-(a.momento||0));
   const ventas=(await idbGetAll('reportes')).filter(r=>r.estado==='cerrado');
   const ingresos=r2(movs.filter(m=>m.tipo==='ingreso').reduce((s,m)=>s+(Number(m.importe)||0),0));
@@ -5407,7 +5444,7 @@ document.getElementById('inputImportarProductos').onchange=async e=>{
 /* ======================= VERSIÓN (según el caché de la app) ======================= */
 (function mostrarVersion(){
   const el=document.getElementById('marcaVer');
-  if(el)el.textContent='Ver. 2.01.00';
+  if(el)el.textContent='Ver. 2.02.03';
 })();
 
 /* ======================= LICENCIAMIENTO OFFLINE ======================= */
@@ -5452,31 +5489,122 @@ async function vqLicStart(){const gate=vqLicOverlay(),status=gate.querySelector(
  gate.querySelector('#vqLicFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const l=JSON.parse(await f.text());await vqLicVerify(l,d);d.license=l;await vqLicPut(d);gate.remove();toast('Licencia activada correctamente.');location.reload()}catch(err){status.textContent='No se pudo activar: '+err.message}e.target.value=''};
  if(d.license&&!d.license.suspended&&Date.now()<Date.parse(d.license.expiresAt)){gate.remove();vqLicAddStatusButton(d);return true}if(d.license?.suspended)status.textContent+='\nEsta licencia fue suspendida por el administrador. Importa una actualización autorizada o contacta al administrador.';else if(d.license)status.textContent+='\nLa licencia anual ha vencido. Importa la licencia renovada.';return false}
 
+
+/* ======================= CIERRE AUTOMÁTICO DE JORNADA ======================= */
+let vqProcesandoCambioDia=false;
+let vqAvisoCajaPendienteMostrado=false;
+function vqSumarDias(fecha,cantidad){const d=new Date(fecha+'T12:00:00');d.setDate(d.getDate()+cantidad);return todayStr(d);}
+async function vqResumenEjecutivoDia(fecha){
+  const reportes=(await idbGetAll('reportes')).filter(r=>r.fecha===fecha&&r.estado==='cerrado');
+  const movimientos=(await idbGetAll('cajaMovimientos')).filter(m=>m.fecha===fecha);
+  const cfg=await idbGet('config','liquidacionesDeuda');
+  const liquidaciones=(cfg?.valor||[]).filter(p=>p.fecha===fecha);
+  const sucesos=(await idbGetAll('bitacora')).filter(x=>x.fecha===fecha);
+  const ventasTotal=r2(reportes.reduce((a,r)=>a+(Number(r.totalReporte)||0),0));
+  const ventasEfectivo=r2(movimientos.filter(m=>m.origen==='venta'&&m.metodo==='efectivo').reduce((a,m)=>a+(Number(m.importe)||0),0));
+  const ventasTransferencia=r2(movimientos.filter(m=>m.origen==='venta'&&m.metodo==='transferencia').reduce((a,m)=>a+(Number(m.importe)||0),0));
+  return {fecha,creadoEn:Date.now(),ventas:{cantidad:reportes.length,total:ventasTotal,efectivo:ventasEfectivo,transferencia:ventasTransferencia},
+    movimientosCaja:movimientos.length,comprasDivisas:movimientos.filter(m=>m.categoria==='compra_divisa').length,
+    liquidaciones:{cantidad:liquidaciones.length,total:r2(liquidaciones.reduce((a,p)=>a+(Number(p.importe)||0),0))},sucesosBitacora:sucesos.length};
+}
+async function vqFinalizarJornadaAnterior(){
+  const hoy=todayStr(),cfg=await idbGet('config','jornadaOperativa'),cajaCfg=await idbGet('config','cajaEstado'),caja=cajaCfg?.valor;
+  let ultima=cfg?.valor?.fecha||caja?.fecha||vqSumarDias(hoy,-1);
+  if(ultima>=hoy){if(!cfg?.valor?.fecha)await idbPut('config',{clave:'jornadaOperativa',valor:{fecha:hoy,actualizadaEn:Date.now()}});return null;}
+  const resumenes=(await idbGet('config','resumenesEjecutivosJornada'))?.valor||[];
+  let fecha=ultima,fechaFinalizada=ultima;
+  while(fecha<hoy){
+    if(!resumenes.some(x=>x.fecha===fecha))resumenes.push(await vqResumenEjecutivoDia(fecha));
+    fechaFinalizada=fecha;fecha=vqSumarDias(fecha,1);
+  }
+  await idbPut('config',{clave:'resumenesEjecutivosJornada',valor:resumenes});
+  // El cierre de caja es independiente del cambio de fecha. Si quedó abierta,
+  // se conserva bloqueada como pendiente y no se mezcla con la caja nueva.
+  if(caja&&caja.abierta&&caja.fecha<hoy){
+    const pendiente=await idbGet('config','cajaPendienteCierre');
+    if(!pendiente?.valor)await idbPut('config',{clave:'cajaPendienteCierre',valor:{...caja,detectadoEn:Date.now()}});
+  }
+  await idbPut('config',{clave:'jornadaOperativa',valor:{fecha:hoy,actualizadaEn:Date.now(),ultimaFinalizada:fechaFinalizada}});
+  await idbPut('config',{clave:'desgloseEfectivo',valor:{...(await idbGet('config','desgloseEfectivo'))?.valor,fecha:hoy,cantidades:{}}});
+  vqUltimaFechaJornadaComprobada=hoy;
+  return fechaFinalizada;
+}
+async function resolverCajaPendienteCierre(opciones={}){
+  const c=await idbGet('config','cajaPendienteCierre'),anterior=c?.valor;
+  if(!anterior||vqProcesandoCambioDia)return !anterior;
+  if(vqAvisoCajaPendienteMostrado&&!opciones.forzar)return false;
+  vqAvisoCajaPendienteMostrado=true;
+  vqProcesandoCambioDia=true;
+  try{
+    const movs=(await idbGetAll('cajaMovimientos')).filter(m=>m.fecha===anterior.fecha&&m.metodo==='efectivo');
+    const esperado=r2(movs.reduce((a,m)=>a+(m.tipo==='ingreso'?1:-1)*(Number(m.importe)||0),0));
+    const respuesta=await pedirTexto('La caja del día '+anterior.fecha+' quedó abierta. Para iniciar las operaciones de caja de la nueva jornada, realiza el conteo físico e introduce el efectivo contado. Saldo esperado: '+money(esperado)+'.');
+    if(respuesta===null||respuesta.trim()===''){toast('La apertura de la caja nueva seguirá bloqueada hasta completar el cierre y cuadre de la caja anterior.','warning');return false;}
+    const contado=r2(Number(respuesta.replace(',','.')));
+    if(!Number.isFinite(contado)||contado<0){await alertar('Introduce un importe válido para completar el cuadre.');return false;}
+    const cierre={fecha:anterior.fecha,fechaCierre:todayStr(),momento:Date.now(),esperado,contado,diferencia:r2(contado-esperado),usuario:await obtenerSesionUsuario()};
+    const cierres=(await idbGet('config','cierresCajaJornada'))?.valor||[];
+    if(!cierres.some(x=>x.fecha===cierre.fecha)){cierres.push(cierre);await idbPut('config',{clave:'cierresCajaJornada',valor:cierres});}
+    await idbPut('config',{clave:'cajaEstado',valor:{...anterior,abierta:false,horaCierre:cierre.momento,cierreAutomatico:true}});
+    await idbDelete('config','cajaPendienteCierre');
+    vqAvisoCajaPendienteMostrado=false;
+    await registrarAccionBitacora('cerró y cuadró la caja del día anterior. Saldo esperado '+money(esperado)+', efectivo contado '+money(contado)+', diferencia '+money(cierre.diferencia)+'.');
+    toast('Cierre y cuadre del día anterior registrados.');
+    return true;
+  }finally{vqProcesandoCambioDia=false;}
+}
+async function vqComprobarCambioDia(opciones={}){
+  const fechaAnterior=await vqFinalizarJornadaAnterior();
+  if(fechaAnterior&&opciones.actualizarInterfaz){
+    await asegurarJornada();
+    const f=document.getElementById('fechaHoy');if(f)f.textContent=new Date().toLocaleDateString('es',{weekday:'short',day:'numeric',month:'short'});
+    await renderTab1();await renderListaVentas();await renderCaja();
+  }
+  if(opciones.resolver!==false)await resolverCajaPendienteCierre();
+  return fechaAnterior;
+}
+
 /* ======================= INICIO ======================= */
+function vqActualizarCarga(paso,porcentaje){
+  const panel=document.getElementById('vqCargaInicio');if(!panel)return;
+  document.getElementById('vqCargaPaso').textContent=paso;
+  document.getElementById('vqCargaPct').textContent=Math.max(0,Math.min(100,Math.round(porcentaje)))+' %';
+  document.getElementById('vqCargaFill').style.width=Math.max(0,Math.min(100,porcentaje))+'%';
+}
+function vqFinalizarCarga(){vqActualizarCarga('Aplicación lista.',100);setTimeout(()=>{const p=document.getElementById('vqCargaInicio');if(p)p.remove();},220);}
 (async function init(){
+  try{
+  vqActualizarCarga('Abriendo la base de datos local…',5);
   await openDB();
-  if('serviceWorker' in navigator){try{await navigator.serviceWorker.register('service-worker.js')}catch(e){console.warn('No se pudo registrar el modo offline antes de activar:',e)}}
+  vqActualizarCarga('Activando el funcionamiento sin conexión…',15);
+  if('serviceWorker' in navigator){try{await navigator.serviceWorker.register('service-worker.js')}catch(e){console.warn('No se pudo registrar el modo offline:',e)}}
+  vqActualizarCarga('Comprobando licencia y dispositivo…',25);
   if(VQ_LIC_ENFORCEMENT_TEMPORARILY_DISABLED){try{const d=await vqLicEnsureDevice();vqLicAddStatusButton(d);}catch(e){console.warn('Panel de licencia no disponible durante el modo de pruebas:',e);}}
-  else if(!(await vqLicStart())) return;
+  else if(!(await vqLicStart())){const p=document.getElementById('vqCargaInicio');if(p)p.remove();return;}
+  vqActualizarCarga('Preparando usuarios y configuración…',35);
   activarRegistroSucesos();
   await aplicarNombreNegocio();
   try{ await asegurarUsuarios(); await renderAcceso(); const sesionInicial=await obtenerSesion(); if(sesionInicial) await registrarAccionBitacora('accedió a la sección Inicio.',sesionInicial.usuario); }catch(e){ console.warn('Acceso no disponible:', e); }
+  vqActualizarCarga('Preparando catálogos y jornada operativa…',50);
   await sembrarCatalogosIniciales();
+  await vqComprobarCambioDia({resolver:false});
   await asegurarJornada();
+  vqActualizarCarga('Recuperando operaciones e historial…',65);
   await descartarVentasSinTerminar();
   await migrarVentasACajaUnaVez();
   await cargarReporteActivo();
+  vqActualizarCarga('Cargando paneles e indicadores…',82);
   await renderTab1();
   await renderListaVentas();
-  if('serviceWorker' in navigator){
-    navigator.serviceWorker.register('service-worker.js').then(reg=>{
-      console.log('Service worker registrado, scope:', reg.scope);
-    }).catch(err=>{
-      alertar('Error registrando el service worker: '+err.message);
-    });
-  } else {
-    alertar('Este navegador no soporta service workers (no podrá funcionar offline).');
-  }
+  await renderCaja();
+  vqActualizarCarga('Finalizando la carga…',95);
+  vqFinalizarCarga();
+  // El diálogo de cuadre se solicita después de retirar la pantalla de carga;
+  // así una caja pendiente nunca deja la inicialización detenida al 50 %.
+  setTimeout(()=>resolverCajaPendienteCierre().catch(e=>console.warn('Cierre pendiente:',e)),300);
+  setInterval(()=>{vqComprobarCambioDia({actualizarInterfaz:true}).catch(e=>console.warn('Cambio de jornada:',e));},15000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)vqComprobarCambioDia({actualizarInterfaz:true}).catch(e=>console.warn('Cambio de jornada:',e));});
+  window.addEventListener('focus',()=>vqComprobarCambioDia({actualizarInterfaz:true}).catch(e=>console.warn('Cambio de jornada:',e)));
 
   const v70Style=document.createElement('style');v70Style.textContent=`#tab2 #filaVenta{display:contents!important}#tab2 #sinReporte{grid-column:1;grid-row:1}#tab2 #resumenVentasDia{grid-column:2;grid-row:1/span 4;align-self:start;max-height:calc(100vh - 160px);overflow-y:auto}#tab2 #reporteActivo{grid-column:1!important}#tab3 .analisis-grid-menos,#tab3 .analisis-grid-extra{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}#tab3 .analisis-grid-extra>.card{min-width:0}.asesor-intro{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(250px,.62fr);gap:14px;align-items:stretch}.asesor-informe-card{margin:0!important;display:flex;flex-direction:column;justify-content:center;min-width:0}#tab5 .asesor-scroll>.card{max-height:700px!important}#tab5 #asesorReposicion,#tab5 #asesorDemanda,#tab5 #asesorMargen,#tab5 #asesorComplementos{max-height:620px!important;overflow-y:auto!important}.dlg{position:relative}.dlg-cerrar{position:absolute;right:8px;top:7px;width:27px;height:27px;border:0;border-radius:6px;background:#EAF4FE;color:#31516D;font-size:20px;line-height:24px;cursor:pointer}.sesion-vendedor .mov-layout.mov-inventario #movLista,.sesion-vendedor .mov-layout.mov-inventario #movKpis{display:none!important}.sesion-vendedor .field:has(#inCosto),.sesion-vendedor .field:has(#editarCosto){display:none!important}.disminucion-resumen{min-height:170px;max-height:36vh;overflow:hidden;display:flex;flex-direction:column}.disminucion-resumen #disResumen{min-height:45px;max-height:none!important;flex:1 1 auto;overflow-y:auto!important}.disminucion-resumen .dis-botones{position:sticky;bottom:0;background:#fff;padding:8px 0 0;margin-top:8px!important}.asesor-producto .mini-img,.rank-row .mini-img,.menos-img{width:76px;height:76px;flex-basis:76px;border-radius:10px;object-fit:cover}@media(max-width:760px),(orientation:portrait){#tab2 #filaVenta{display:flex!important;flex-direction:column!important}#tab2 #sinReporte,#tab2 #resumenVentasDia,#tab2 #reporteActivo{grid-column:1;grid-row:auto}#listaProductos,#listaVentasCompletadas{grid-template-columns:1fr}#tab3 .analisis-grid-menos,#tab3 .analisis-grid-extra,.asesor-intro{grid-template-columns:1fr!important}}`;document.head.appendChild(v70Style);
   const ag=document.querySelector('#tab3 .analisis-grid-menos'),pesoCard=document.getElementById('participacion')?.closest('.card');if(ag&&pesoCard&&!ag.contains(pesoCard))ag.appendChild(pesoCard);
@@ -5484,6 +5612,11 @@ async function vqLicStart(){const gate=vqLicOverlay(),status=gate.querySelector(
   agruparAnalisis(['rankingHistorico','an-rentabilidad'],'analisis-grid-extra');agruparAnalisis(['an-semana','historico'],'analisis-grid-extra');
   const v70ModalObserver=new MutationObserver(()=>{const v=document.body.classList.contains('sesion-vendedor');document.querySelectorAll('.modal-overlay:not([data-v70-checked])').forEach(ov=>{ov.dataset.v70Checked='1';ov.querySelectorAll('[autofocus]').forEach(el=>el.removeAttribute('autofocus'));if(document.activeElement&&ov.contains(document.activeElement)&&document.activeElement.matches('input,textarea,select'))document.activeElement.blur();if(v)ov.querySelectorAll('#inCosto,#editarCosto').forEach(el=>{el.disabled=true;const f=el.closest('.field');if(f)f.style.display='none';});});});v70ModalObserver.observe(document.body,{childList:true,subtree:true});
   const v70NameObserver=new MutationObserver(()=>document.querySelectorAll('#inNombre,#editarNombre').forEach(el=>{el.maxLength=60;if(el.value.length>60)el.value=el.value.slice(0,60);}));v70NameObserver.observe(document.body,{childList:true,subtree:true});
+ }catch(err){
+  console.error('Error al iniciar Ventas QR:',err);
+  const e=document.getElementById('vqCargaError');if(e)e.textContent='No se pudo completar la carga: '+(err?.message||err);
+  vqActualizarCarga('Se produjo un error durante el inicio.',100);
+}
 })();
 </script>
 
@@ -5935,6 +6068,32 @@ body.abriendo-selector #tab2 > *{visibility:hidden;}
 .tr-barra .tr-filtro select{min-height:34px;padding:4px 10px;border:1px solid #9aabba;border-radius:6px;background:#fff;color:#18334D;font:inherit;}
 .tr-barra #btnExportarDetalleTransf{width:auto;margin-left:auto;padding:7px 16px;}
 .tr-barra .tr-filtro{white-space:nowrap;}
+
+/* Ver. 2.02.00: filtros y reportes de deudores contraíbles */
+/* Ver. 2.02.02: separación del cierre de caja y cambio automático de jornada */
+/* Ver. 2.02.03: ocultar todo el contenido de Ventas cuando la caja está cerrada */
+.deuda-filtros{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:end;margin:10px 0}
+.deuda-filtros .field{margin:0;min-width:0}
+.deuda-acordeon>summary{list-style:none;cursor:pointer}
+.deuda-acordeon>summary::-webkit-details-marker{display:none}
+.deuda-acordeon>summary:after{content:'＋';float:right;color:#0A2A4D;font-weight:900}
+.deuda-acordeon[open]>summary:after{content:'−'}
+.deuda-contenido{padding-top:4px}
+.deuda-expandir{display:block;color:#526A80;font-size:10px;margin-top:3px}
+@media(max-width:600px){.deuda-filtros{grid-template-columns:1fr 1fr;gap:7px}.deuda-filtros label{font-size:11px}}
+/* Indicador de carga de inicio */
+#vqCargaInicio{position:fixed;inset:0;z-index:99999;background:#59A9F5;display:flex;align-items:center;justify-content:center;padding:24px}
+#vqCargaInicio .vq-carga-panel{width:min(420px,100%);text-align:center;color:#0A2A4D}
+#vqCargaInicio .vq-carga-titulo{font-size:20px;font-weight:800;margin-bottom:8px}
+#vqCargaInicio .vq-carga-paso{font-size:13px;margin-bottom:16px}
+#vqCargaInicio .vq-carga-track{height:13px;border:2px solid #0A2A4D;border-radius:10px;overflow:hidden;background:rgba(255,255,255,.35)}
+#vqCargaInicio .vq-carga-fill{height:100%;width:0;background:#0A2A4D;transition:width .18s ease}
+#vqCargaInicio .vq-carga-pct{font-size:18px;font-weight:800;margin-top:8px;font-variant-numeric:tabular-nums}
+#vqCargaInicio .vq-carga-error{font-size:12px;color:#8A0F0F;margin-top:12px}
+#tab7.caja-cerrada #resumenCaja,#tab7.caja-cerrada #cardControlCaja{display:none!important}
+#tab7.caja-cerrada #cajaEstadoCierre{display:none!important}
+#tab7.caja-cerrada .caja-estado{padding:18px 14px;text-align:center;font-size:16px;font-weight:800}
+@media(max-width:760px){.deuda-filtros{grid-template-columns:1fr 1fr}}
 </style>
 
 </body>
